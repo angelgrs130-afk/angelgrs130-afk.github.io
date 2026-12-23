@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08795a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icono-192.png">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Kito</title>
+<meta name="claude:search" content="Prototipo de app de viajes en León, Guanajuato. El pasajero elige mototaxi, auto o camioneta de carga, ve un precio de ejemplo en efectivo, puede pedir conductora y sigue un viaje simulado. Incluye vista de conductor.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap">
+<style>
+/* app de celular en una columna: mapa esquemático arriba, hoja de pedido abajo */
+:root{--fondo:#f3f6f2;--hoja:#fff;--texto:#14231d;--suave:#566860;--linea:#d5ded8;--verde:#08795a;--sobre:#fff;--limon:#d8f03c;--mapa:#e1eae3}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--fondo:#0d1512;--hoja:#17231f;--texto:#eaf3ee;--suave:#9db3a9;--linea:#2b3d36;--verde:#38c99a;--sobre:#06140f;--mapa:#14201c;color-scheme:dark}}
+:root[data-theme="dark"]{--fondo:#0d1512;--hoja:#17231f;--texto:#eaf3ee;--suave:#9db3a9;--linea:#2b3d36;--verde:#38c99a;--sobre:#06140f;--mapa:#14201c;color-scheme:dark}
+body{background:var(--fondo);color:var(--texto);font:400 15px/1.4 Sora,system-ui,sans-serif}
+main{max-width:430px;margin:auto;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{margin:0;font-size:2rem;font-weight:800;letter-spacing:-.04em;color:var(--verde)}
+h2{margin:0;font-size:1.05rem}
+p{margin:0}
+small{color:var(--suave)}
+button,select{font:600 .95rem Sora,system-ui,sans-serif;color:var(--texto);background:var(--hoja);border:1px solid var(--linea);border-radius:10px;padding:10px 12px}
+button[aria-pressed="true"]{border-color:var(--verde);box-shadow:inset 0 0 0 2px var(--verde)}
+button.ir{background:var(--verde);color:var(--sobre);border-color:var(--verde);padding:14px}
+button:focus-visible,select:focus-visible{outline:3px solid var(--verde);outline-offset:2px}
+button:disabled{opacity:.45}
+.fila{display:flex;gap:8px}.fila>*{flex:1;min-width:0}
+section{display:flex;flex-direction:column;gap:10px}
+.hoja{background:var(--hoja);border-radius:16px;padding:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--suave)}
+svg{width:100%;background:var(--mapa);border-radius:16px}
+svg text{fill:var(--texto);font:600 11px Sora,sans-serif}
+.v{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:8px}
+.v span{font-size:1.6rem}.v div{flex:1}.v small{display:block;font-weight:400}
+.chk{flex-direction:row;align-items:center;gap:8px;font-size:.95rem;color:var(--texto)}
+.total{font-size:1.5rem;font-weight:800}
+</style>
+<main>
+<header><h1>Kito</h1><small>León, Gto. · Prototipo</small></header>
+<div class="fila"><button id="tp" aria-pressed="true">Pasajero</button><button id="tc" aria-pressed="false">Conductor</button></div>
+
+<section id="pas">
+<svg id="mapa" viewBox="0 0 400 260" role="img" aria-label="Mapa esquemático de ejemplo"></svg>
+<div id="pedir" style="display:flex;flex-direction:column;gap:10px">
+<div class="fila"><label>Salida<select id="a"></select></label><label>Destino<select id="b"></select></label></div>
+<div id="tipos" style="display:flex;flex-direction:column;gap:8px"></div>
+<label class="chk"><input type="checkbox" id="ella"> Quiero conductora (servicio para mujeres)</label>
+<div class="hoja"><div class="total" id="total"></div><small id="det"></small></div>
+<button class="ir" id="solicitar">Pedir viaje</button>
+</div>
+<div id="viaje" class="hoja" hidden style="flex-direction:column;gap:8px"><h2 id="estado" aria-live="polite"></h2><p id="quien"></p><p id="cobro"></p><button id="cancelar">Cancelar viaje</button></div>
+</section>
+
+<section id="con" hidden>
+<div class="hoja"><small>Ganado hoy en efectivo (ejemplo)</small><div class="total" id="gana">$0</div></div>
+<div class="hoja" id="solicitud"></div>
+</section>
+<small>Precios, distancias, mapa y conductores son de ejemplo. No se envía ningún viaje real.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const L={'Centro':[190,135],'Plaza Mayor':[215,45],'Central de Autobuses':[260,150],'Poliforum':[320,165],'Estadio León':[245,110],'San Juan Bosco':[105,105],'Las Joyas':[45,65]};
+const T=[{n:'Mototaxi',i:'🛺',base:15,km:6,d:'1 o 2 personas'},{n:'Auto',i:'🚗',base:30,km:9,d:'Hasta 4 personas'},{n:'Camioneta de carga',i:'🛻',base:120,km:18,d:'Mudanzas y bultos'}];
+let tipo=1,reloj,pendiente=null,ganado=0;
+for(const id of ['a','b'])for(const k in L)$(id).add(new Option(k,k));
+$('b').value='Plaza Mayor';
+const km=()=>{const p=L[$('a').value],q=L[$('b').value];return Math.hypot(p[0]-q[0],p[1]-q[1])/20};
+const precio=t=>Math.round(t.base+t.km*km());
+function mapa(pos){const p=L[$('a').value],q=L[$('b').value];let s='';
+for(let x=20;x<400;x+=55)s+=`<path d="M${x} 0L${x-25} 260" stroke="var(--linea)" stroke-width="5"/>`;
+for(let y=30;y<260;y+=55)s+=`<path d="M0 ${y}L400 ${y+12}" stroke="var(--linea)" stroke-width="5"/>`;
+s+=`<path d="M${p}L${q}" stroke="var(--verde)" stroke-width="4" stroke-dasharray="8 6"/>`;
+for(const [r,n] of [[p,$('a').value],[q,$('b').value]])s+=`<circle cx="${r[0]}" cy="${r[1]}" r="7" fill="var(--verde)"/><text x="${Math.min(320,Math.max(70,r[0]))}" y="${r[1]-12}" text-anchor="middle">${n}</text>`;
+if(pos)s+=`<text x="${pos[0]}" y="${pos[1]+8}" text-anchor="middle" style="font-size:26px">${T[tipo].i}</text>`;
+$('mapa').innerHTML=s}
+function pintar(){const igual=$('a').value===$('b').value;
+$('tipos').innerHTML='';
+T.forEach((t,i)=>{const b=document.createElement('button');b.className='v';b.setAttribute('aria-pressed',i===tipo);
+b.innerHTML=`<span>${t.i}</span><div>${t.n}<small>${t.d}</small></div>${igual?'':'$'+precio(t)}`;b.onclick=()=>{tipo=i;pintar()};$('tipos').append(b)});
+$('total').textContent=igual?'Elige otro destino':'$'+precio(T[tipo])+' MXN';
+$('det').textContent=igual?'':`Pago en efectivo · ${km().toFixed(1)} km aprox.`;
+$('solicitar').disabled=igual;mapa()}
+function panel(v){$('pedir').hidden=v;$('pedir').style.display=v?'none':'flex';$('viaje').hidden=!v;$('viaje').style.display=v?'flex':'none'}
+$('solicitar').onclick=()=>{
+const p=L[$('a').value],q=L[$('b').value],total=precio(T[tipo]),nombre=$('ella').checked?'María (conductora)':'José (conductor)';
+pendiente={t:T[tipo],a:$('a').value,b:$('b').value,total,ella:$('ella').checked};solicitud();
+panel(true);$('estado').textContent='Buscando cerca de ti…';$('quien').textContent='';$('cobro').textContent=`Paga $${total} en efectivo al llegar.`;$('cancelar').textContent='Cancelar viaje';
+let n=0;clearInterval(reloj);reloj=setInterval(()=>{n++;
+if(n<20)return;
+$('quien').textContent=`${nombre} · placas de ejemplo KIT-000`;
+if(n<50){$('estado').textContent='Va por ti';mapa([p[0]-(50-n)*2,p[1]+(50-n)])}
+else if(n<110){$('estado').textContent='En camino a tu destino';const f=(n-50)/60;mapa([p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f])}
+else{clearInterval(reloj);$('estado').textContent='Llegaste';$('cancelar').textContent='Pedir otro viaje';mapa(q)}},100)};
+$('cancelar').onclick=()=>{clearInterval(reloj);if($('estado').textContent!=='Llegaste'){pendiente=null;solicitud()}panel(false);pintar()};
+function solicitud(){const s=$('solicitud');
+if(!pendiente){s.textContent='Sin solicitudes. Pide un viaje en la vista Pasajero y aparecerá aquí.';return}
+s.innerHTML=`<h2>${pendiente.t.i} Nueva solicitud</h2><p>${pendiente.a} → ${pendiente.b}</p><p>$${pendiente.total} en efectivo${pendiente.ella?' · Pide conductora':''}</p><div class="fila" style="margin-top:10px"><button id="no">Rechazar</button><button class="ir" id="si">Aceptar</button></div>`;
+$('no').onclick=()=>{pendiente=null;solicitud()};
+$('si').onclick=()=>{ganado+=pendiente.total;$('gana').textContent='$'+ganado;pendiente=null;solicitud()}}
+function vista(c){$('con').hidden=!c;$('pas').hidden=c;$('con').style.display=c?'flex':'none';$('pas').style.display=c?'none':'flex';$('tc').setAttribute('aria-pressed',c);$('tp').setAttribute('aria-pressed',!c)}
+$('tp').onclick=()=>vista(false);$('tc').onclick=()=>vista(true);
+$('a').onchange=$('b').onchange=pintar;pintar();solicitud();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</html>
