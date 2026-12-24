@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.angelgrs130_afk.kito",
+    "sha256_cert_fingerprints": ["4C:8B:73:77:C2:F0:E3:0C:65:8E:D4:43:D8:89:93:26:DA:B8:35:41:14:9F:70:01:67:F3:16:E7:7A:56:05:64"]
+  }
+}]
